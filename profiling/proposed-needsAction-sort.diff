@@ -1,0 +1,12 @@
+--- a/src/main/java/CRMService.java
++++ b/src/main/java/CRMService.java
+@@ -320,7 +320,8 @@
+             items.add(new ActionItem(lead, score, action)); //  Bundle the three together into one row.
+         }
+ 
+-        sortActionItems(items);     //  Put the most urgent rows on top.
++        items.sort(java.util.Comparator.comparingInt(ActionItem::getScore).reversed()
++                .thenComparing(java.util.Comparator.comparingDouble((ActionItem a) -> a.getLead().getWeightedValue()).reversed()));
+ 
+         //  Return only the number of items requested by the page.
+         List<ActionItem> result = new ArrayList<>();
