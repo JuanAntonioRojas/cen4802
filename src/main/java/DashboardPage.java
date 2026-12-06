@@ -96,10 +96,10 @@ public class DashboardPage {
         html.append(".nav-button:focus-visible{outline:2px solid #8fc8ff;outline-offset:3px}");         //  Show an outline for keyboard users.
         html.append(".nav-actions form{margin:0}.nav-actions button{font:inherit;cursor:pointer}");
         html.append("@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.priority{grid-template-columns:1fr 1fr}}");     //  On small screens, use 2 columns instead of 4.
-        html.append("</style>");                                                                    //  CSS ends here.
 
         html.append(".release{display:inline-block;margin:0 0 10px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:700;letter-spacing:.04em}");
         html.append(".release-prod{background:#14432a;color:#9be7b6}.release-staging{background:#4a3a12;color:#ffd98a}.release-local{background:#2a3442;color:#b8c4d2}");
+        html.append("</style>");                                                                    //  CSS ends here.
         html.append("</head><body><main>");                                                         //  The visible part of the page starts.
     }
 
