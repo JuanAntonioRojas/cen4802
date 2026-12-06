@@ -70,7 +70,9 @@ public class Main {
         //  Inside Docker, Terraform sets SSCRM_BIND_ADDRESS=0.0.0.0 ("every network card in the container"),
         //  because 127.0.0.1 inside a container can't be reached from outside it.
         String bindAddress = setting("SSCRM_BIND_ADDRESS", "127.0.0.1");
-        int port = Integer.parseInt(setting("SSCRM_PORT", "8080"));
+        //Planting a bug:
+        // int port = Integer.parseInt(setting("SSCRM_PORT", "8080"));
+        int port = 8090;   // DEMO ONLY: hardcoded while testing locally. This is a classic "works on my machine" mistake. The app now ignores the port Terraform gives it.
 
         //  Java's small built-in HTTP server is enough for this class project, for now.
         //  The last 0 means "use the default waiting line size."
