@@ -1,43 +1,67 @@
-$ErrorActionPreference = 'Stop'
+#  ============================================================================
+#  smoke-test.ps1  -  is the release that was just deployed actually working?
+#
+#  "Smoke test" = a quick check that nothing is on fire, not a full test suite.
+#      1) /health answers 200 with status UP           (the app's own self-check)
+#      2) /health reports the version we just deployed (the RIGHT build is running)
+#      3) sign in and load the dashboard: 200           (what a real user would do)
+#
+#  Records the result in the release history ("healthy" or "failed"), so a later
+#  rollback knows which builds were good.  Exit code 1 = failed (stops the pipeline).
+#
+#  USAGE:
+#      .\scripts\smoke-test.ps1 -Env staging -ExpectVersion b14-a1b2c3d
+#  ============================================================================
 
-$containerName = 'sscrm-midterm-smoke'
-$address = 'http://127.0.0.1:18080/'
+param(
+    [Parameter(Mandatory = $true)][ValidateSet("staging", "prod")][Alias("Env")][string]$Environment,
+    [string]$ExpectVersion = "",
+    [int]$Attempts = 30
+)
 
-try {
-    #  Clear any leftover temporary test container from an earlier attempt.
-    $existing = docker ps -aq --filter "name=^/$containerName$"
-    if ($existing) { docker rm -f $containerName | Out-Null }
+. "$PSScriptRoot\_common.ps1"
 
-    #  The image comes from the Docker Build stage, not a manual build.
-    docker run -d --name $containerName -p 127.0.0.1:18080:8080 sscrm:midterm | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Docker could not start the test container.' }
+$port = Get-EnvSetting $Environment "host_port"
+$base = "http://127.0.0.1:$port"
+$tag  = $ExpectVersion
+if (-not $tag) { $tag = Get-RunningTag $Environment }
 
-    $passed = $false
-
-    for ($attempt = 1; $attempt -le 20; $attempt++) {
-        Start-Sleep -Seconds 2
-
-        try {
-            $response = Invoke-WebRequest -Uri $address -UseBasicParsing -TimeoutSec 3
-
-            if ($response.StatusCode -eq 200 -and $response.Content -match 'Pipeline Health') {
-                Write-Host 'HTTP smoke test PASSED: status 200, Pipeline Health found.'
-                $passed = $true
-                break
-            }
-        }
-        catch {
-            Write-Host "Waiting for SSCRM to respond (attempt $attempt of 20)..."
-        }
-    }
-
-    if (-not $passed) {
-        docker logs $containerName
-        throw 'HTTP smoke test FAILED: no successful SSCRM response.'
-    }
+function Fail([string]$Reason) {
+    Write-Host "SMOKE TEST FAILED ($Environment): $Reason"
+    Write-Host "---- last lines of the container's output ----"
+    docker logs --tail 30 "sscrm-app-$Environment"
+    Add-History $Environment $tag "failed"
+    exit 1
 }
-finally {
-    #  Always remove the disposable container, even if the test fails.
-    $existing = docker ps -aq --filter "name=^/$containerName$"
-    if ($existing) { docker rm -f $containerName | Out-Null }
+
+#  ---- 1) and 2): wait for /health (the JVM needs a few seconds to start) ----
+$health = $null
+for ($i = 1; $i -le $Attempts; $i++) {
+    Start-Sleep -Seconds 2
+    $body = curl.exe -s --max-time 3 "$base/health"
+    if ($body) {
+        try { $health = $body | ConvertFrom-Json } catch { $health = $null }
+        if ($health -and $health.status -eq "UP") { break }
+        if ($health -and $health.status -eq "DOWN") { Fail "/health says DOWN: $($health.detail)" }
+    }
+    Write-Host "Waiting for SSCRM $Environment on $base (attempt $i of $Attempts)..."
 }
+
+if (-not $health -or $health.status -ne "UP") { Fail "no healthy answer from $base/health" }
+Write-Host "OK  /health: status=$($health.status) version=$($health.version) environment=$($health.environment) heap=$($health.heapUsedMb)/$($health.heapMaxMb) MB"
+
+if ($ExpectVersion -and $health.version -ne $ExpectVersion) {
+    Fail "expected version $ExpectVersion but $Environment is running $($health.version)"
+}
+if ($health.environment -ne $Environment) { Fail "container says environment '$($health.environment)', expected '$Environment'" }
+
+#  ---- 3): sign in and load the dashboard, like a user ----
+$cookies = Join-Path $env:TEMP "sscrm-smoke-$Environment.txt"
+curl.exe -s -o NUL -c $cookies -d "username=demo&password=Abracadabra" "$base/login"
+$code = curl.exe -s -o NUL -w "%{http_code}" -b $cookies "$base/"
+Remove-Item $cookies -ErrorAction SilentlyContinue
+if ($code -ne "200") { Fail "dashboard returned HTTP $code after sign-in" }
+Write-Host "OK  sign in + dashboard: HTTP 200"
+
+Add-History $Environment $health.version "healthy"
+Write-Host "SMOKE TEST PASSED ($Environment, $($health.version))"

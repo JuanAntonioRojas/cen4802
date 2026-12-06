@@ -1,3 +1,22 @@
+# Build output
 target/
+
+# Logs written by SSCRM when run locally
+*.log
+
+# IDE
 .idea/
 *.iml
+
+# Terraform working files (state can hold sensitive values and is machine-specific).
+# .terraform.lock.hcl IS committed, so every run uses the same provider version.
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+
+# Pipeline and profiling output
+reports/
+profiling/recordings/
+profiling/results/

@@ -1,4 +1,17 @@
-name: Java CI with Maven
+#  ============================================================================
+#  ci.yml  -  Continuous Integration on GitHub (Final Project)
+#
+#  Runs in GitHub's cloud on every push to main and every pull request:
+#      1) test   - compile and run the JUnit tests with Maven
+#      2) image  - build the container image and scan it with Trivy
+#
+#  Delivery (staging, production, rollback) happens in the Jenkinsfile on my
+#  workstation, because that's where Docker Desktop and the environments live.
+#  A pull request can't be merged with a red check, so broken code never reaches
+#  the branch Jenkins deploys from.
+#  ============================================================================
+
+name: CI
 
 on:
   push:
@@ -6,29 +19,69 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+
+  test:
+    name: Build and unit tests
     runs-on: ubuntu-latest
-
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Set up JDK 21
-      uses: actions/setup-java@v4
-      with:
-        java-version: '21'
-        distribution: 'temurin'
-        cache: maven
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
 
-    - name: Compile and Test with Maven
-      run: mvn clean test --batch-mode
+      - name: Compile, test, and package
+        run: mvn -B clean package
 
-    - name: Package JAR
-      run: mvn package -DskipTests --batch-mode
+      - name: Keep the test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
 
-    - name: Upload Build Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: app-package
-        path: target/*.jar
+  image:
+    name: Container image and security scan
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write        # lets the scan results appear in the repo's Security tab
+    env:
+      TRIVY: aquasec/trivy:0.69.3   # pinned: 0.69.4-0.69.6 were poisoned releases (March 2026)
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build the image
+        run: |
+          TAG="gh-${GITHUB_SHA::7}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          docker build --build-arg SSCRM_VERSION="$TAG" -t "sscrm:$TAG" .
+
+      # Trivy runs as a pinned container, not through the trivy-action, whose version
+      # tags were rewritten by attackers in March 2026.
+      - name: Scan report (SARIF for the Security tab)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" "$TRIVY" \
+            image --scanners vuln --no-progress --format sarif --output /out/trivy.sarif "sscrm:$TAG"
+
+      - name: Upload scan to GitHub Security
+        if: always()
+        continue-on-error: true     # a Security-tab hiccup shouldn't block the build
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy.sarif
+
+      - name: Security gate (fail on fixable CRITICAL)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" \
+            image --scanners vuln --no-progress --severity CRITICAL --ignore-unfixed --exit-code 1 "sscrm:$TAG"

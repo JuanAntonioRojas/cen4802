@@ -1,0 +1,5 @@
+# Only pom.xml and src/ are needed to build the image.  Everything else stays out of
+# the build context: faster builds, and Terraform state never gets sent to Docker.
+*
+!pom.xml
+!src/

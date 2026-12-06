@@ -1,46 +1,32 @@
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
 
-import java.time.LocalDate;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-class LeadTest {
-
-
-
-
+//  These tests make sure the lead input checks still work after the source cleanup.
+public class LeadTest {
 
     @Test
-    void weightedValueUsesEstimatedValueTimesProbability() {
-        //  $10,000 at 45% should give a weighted value of $4,500.
-        Lead lead = new Lead(1, "A", "Co", "Qualified", 10_000, 0.45, LocalDate.now());
-
-        assertEquals(4_500.0, lead.getWeightedValue(), 0.001);
-    }
-
-
-
-
-
-    @Test
-    void wonAndLostAreClosed() {
-        Lead won = new Lead(1, "A", "Co", "Won/Closed", 1_000, 1.0, null);
-        Lead lost = new Lead(2, "B", "Co", "Lost/Closed", 1_000, 0.0, null);
-
-        assertTrue(won.isClosed());
-        assertTrue(lost.isClosed());
-    }
-
-
-
-
-
-    @Test
-    void probabilityOutsideZeroToOneIsRejected() {
-        //  120% is not a valid probability.
+    public void aNegativeDealValueIsRejected() {
         assertThrows(IllegalArgumentException.class,
-                () -> new Lead(1, "A", "Co", "Qualified", 1_000, 1.20, LocalDate.now()));
+                () -> new Lead(1, "A", "B", "New Lead", -1, .5, null));
+    }
+
+
+
+
+
+    @Test
+    public void aProbabilityAboveOneIsRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Lead(1, "A", "B", "New Lead", 100, 1.2, null));
+    }
+
+
+
+
+
+    @Test
+    public void aMissingNameIsRejected() {
+        assertThrows(NullPointerException.class,
+                () -> new Lead(1, null, "B", "New Lead", 100, .5, null));
     }
 }

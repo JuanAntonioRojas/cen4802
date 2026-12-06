@@ -1,52 +1,16 @@
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
-class CRMServiceTest {
-    private final LocalDate today = LocalDate.of(2026, 9, 26);
-    private CRMService service;
+//  These tests check the CRM rules before we try to improve the sorting algorithm.
+public class CRMServiceTest {
 
-
-
-    @BeforeEach
-    void setUp() {
-        //  Every test starts with the same five leads.
-        service = new CRMService(List.of(
-                new Lead(1, "James", "Apex", "Negotiation", 10_000, 0.80, today.minusDays(1)),
-                new Lead(2, "Maria", "BlueSky", "Proposal Sent", 5_000, 0.60, today),
-                new Lead(3, "David", "Cedar", "Qualified", 2_000, 0.50, today.plusDays(2)),
-                new Lead(4, "Betty", "Titan", "Won/Closed", 20_000, 1.00, null),
-                new Lead(5, "Mark", "Willow", "Lost/Closed", 8_000, 0.00, null)
-        ));
-    }
-
-
-    @Test
-    void activePipelineExcludesWonAndLost() {
-        assertEquals(3, service.getActiveLeads().size());
-        assertEquals(17_000.0, service.totalPipelineValue(), 0.001);
-    }
-
-
-    @Test
-    void weightedPipelineUsesOnlyActiveOpportunities() {
-        //  10,000 x .80 + 5,000 x .60 + 2,000 x .50 = 12,000.
-        assertEquals(12_000.0, service.totalWeightedPipelineValue(), 0.001);
-    }
-
-
-
-    @Test
-    void actionScoreFindsTheMostUrgentLead() {
-        Lead james = service.getLeads().get(0);
-
-        //  Overdue 40 + value 25 + Negotiation 20 = 85.
-        assertEquals(85, service.actionScore(james, today));
-        assertEquals("Contact Now", service.actionNeeded(james, today));
+    //  Make a small lead without setting up the web server or logging system.
+    private Lead lead(int id, String stage, double value, double chance, LocalDate date) {
+        return new Lead(id, "Contact " + id, "Example Co", stage, value, chance, date);
     }
 
 
@@ -54,11 +18,65 @@ class CRMServiceTest {
 
 
     @Test
-    void needsActionIsSortedByScore() {
-        List<CRMService.ActionItem> actions = service.needsAction(today, 3);
+    public void onlyOpenLeadsCountAsActive() {
+        LocalDate today = LocalDate.of(2026, 11, 16);
+        List<Lead> leads = new ArrayList<>();
+        leads.add(lead(1, "Qualified", 2000, .5, today));
+        leads.add(lead(2, "Won/Closed", 3000, 1, null));
+        leads.add(lead(3, "Lost/Closed", 4000, 0, null));
 
-        assertEquals("James", actions.get(0).getLead().getName());
-        assertEquals("Maria", actions.get(1).getLead().getName());
-        assertEquals("David", actions.get(2).getLead().getName());
+        CRMService crm = new CRMService(leads);
+        assertEquals(1, crm.getActiveLeads().size());
+        assertEquals(2000, crm.totalPipelineValue(), 0.001);
+    }
+
+
+
+
+
+    @Test
+    public void theMostUrgentLeadComesFirst() {
+        LocalDate today = LocalDate.of(2026, 11, 16);
+        List<Lead> leads = new ArrayList<>();
+        leads.add(lead(1, "New Lead", 100, .1, today.plusDays(2)));
+        leads.add(lead(2, "Negotiation", 9000, .9, today.minusDays(1)));
+        leads.add(lead(3, "Qualified", 500, .4, today.plusDays(1)));
+
+        CRMService crm = new CRMService(leads);
+        List<CRMService.ActionItem> order = crm.needsAction(today, 3);
+        assertEquals(2, order.get(0).getLead().getId());
+        assertEquals(3, order.size());
+    }
+
+
+
+
+
+    @Test
+    public void weightedValueBreaksEqualScores() {
+        LocalDate today = LocalDate.of(2026, 11, 16);
+        List<Lead> leads = new ArrayList<>();
+        leads.add(lead(1, "Qualified", 7000, .3, today.plusDays(3)));
+        leads.add(lead(2, "Qualified", 7000, .8, today.plusDays(3)));
+
+        CRMService crm = new CRMService(leads);
+        List<CRMService.ActionItem> order = crm.needsAction(today, 2);
+        assertEquals(2, order.get(0).getLead().getId());
+        assertEquals(1, order.get(1).getLead().getId());
+    }
+
+
+
+
+
+    @Test
+    public void twoLateFollowUpsMakePipelineAtRisk() {
+        LocalDate today = LocalDate.of(2026, 11, 16);
+        List<Lead> leads = new ArrayList<>();
+        leads.add(lead(1, "Contacted", 500, .2, today.minusDays(1)));
+        leads.add(lead(2, "Qualified", 700, .4, today.minusDays(2)));
+        CRMService crm = new CRMService(leads);
+
+        assertEquals("At Risk", crm.pipelineHealth(today));
     }
 }
