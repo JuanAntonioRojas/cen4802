@@ -20,3 +20,5 @@ tfplan
 reports/
 profiling/recordings/
 profiling/results/
+
+powershell.exe
