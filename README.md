@@ -172,22 +172,3 @@ Terraform lists what it will remove and asks for `yes`. The log volume goes too.
 ## Acknowledgement
 
 This project builds on my earlier SSCRM assignments (CI, containerization, logging, monitoring, profiling, IaC). I used AI assistance with portions of the code and configuration. I reviewed it, ran it, and am responsible for the demonstration and the conclusions in it.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Save that short SHA in your notes:
-
-3b3ec59
-
