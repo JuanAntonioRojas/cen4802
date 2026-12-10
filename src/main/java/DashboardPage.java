@@ -123,7 +123,7 @@ public class DashboardPage {
         html.append("<p class=\"release ").append(badgeColor).append("\">")
             .append(HttpUtil.escape(environment.toUpperCase())).append(" &middot; build ")
             .append(HttpUtil.escape(HealthPage.VERSION)).append("</p>");
-        html.append("<p class=\"muted\">A quick CRM view of the customers, opportunities, and follow-ups that need action.</p>");
+        html.append("<p class=\"muted\">this is a small change in the subtitle for this program.</p>");
         //  These are links styled as buttons because they navigate to other pages.
         html.append("<nav class=\"nav-actions\" aria-label=\"CRM actions\">");      //  aria-label helps screen readers know what this group is.
         html.append("<a class=\"nav-button nav-primary\" href=\"/add-lead\">Add Lead</a>");
